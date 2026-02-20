@@ -1,0 +1,16 @@
+[[language]]
+name = "julia"
+auto-format = true # set true if using JuliaFormatter
+language-servers = ["julia"]
+
+formatter = { command = "julia", args = ["-e", "using JuliaFormatter; JuliaFormatter.format(STDIN)"]}
+
+[language-server.julia]
+command = "julia"
+args = [
+    "--startup-file=no",
+    "--history-file=no",
+    "--quiet",
+    "-e",
+    "using LanguageServer; runserver()"
+]
