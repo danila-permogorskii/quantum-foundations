@@ -20,7 +20,7 @@ ket_1 = ComplexF64[0, 1] # excited state
 println("Single qubit basis states")
 println("   |0⟩ = ", ket_0)
 println("   |1⟩ = ", ket_1)
-println("   Inner product ⟨0|1⟩ = ", dot(ket_0, ket_1), " (ortogonal)")
+println("   Inner product ⟨ 0|1 ⟩ = ", dot(ket_0, ket_1), " (ortogonal)")
 println()
 
 # --- 1.2 Define the quantum gates ---
@@ -107,4 +107,32 @@ psi_bell = CNOT * psi_1 # The bell state!
 
 println("After CNOT - THE BELL STATE:")
 println("   |Φ+⟩ = ", round.(psi_bell, digits=4))
+println()
+
+# --- 1.6 Calculate measurment probabilities ---
+#
+# The BORN RULE tells us:
+#   P(outcome) = |amplitude|²
+#
+# For our Bell State (1/√2)(|00⟩ + |11⟩):
+#   P(00) = |1√2|² = 0.5
+#   P(01) = |0|²   = 0.0
+#   P(10) = |0|²   = 0.0
+#   P(11) = |1√2|² = 0.5
+
+probabilities = abs2.(psi_bell) # |amplitude|² for each basis state
+labels = ["00", "01", "10", "11"]
+
+println("Measurement probabilities via Born's rule:")
+for (label, prob) in zip(labels, probabilities)
+    bar = "█"^round(Int, prob * 40) # Simple text histogram
+    println(" P(|$(label)⟩) = $(round(prob, digits=4)) $(bar)")
+end
+println()
+println("   Total probability = ", sum(probabilities), " (must be 1.0)")
+println()
+
+# Verify it IS a Bell state: should be (1/√2)(|00⟩ + |11⟩)
+expected_bell = (1 / sqrt(2)) * ComplexF64[1, 0, 0, 1]
+println("   Matches expected |Φ+⟩? ", isapprox(psi_bell, expected_bell))
 println()
