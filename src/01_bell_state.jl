@@ -136,3 +136,146 @@ println()
 expected_bell = (1 / sqrt(2)) * ComplexF64[1, 0, 0, 1]
 println("   Matches expected |Φ+⟩? ", isapprox(psi_bell, expected_bell))
 println()
+
+# Part 2: IonQ cloud submisson
+
+using HTTP
+using JSON3
+
+println("="^70)
+println("PART 2: IonQ CLOUD SUBMISSION")
+println("="^70)
+println()
+
+# --- 2.1 Read the API key from environment
+
+api_key = get(ENV, "IONQ_API_KEY", "")
+
+if isempty(api_key)
+    println("   IONQ_API_KEY not set in environment variables.")
+    println("   Skipping cloud submission. Local simulation above is still valid.")
+    exit(0)
+end
+
+println("   API key found")
+println()
+
+# --- 2.2 Define the quantum circuit as JSON
+
+circuit_payload = Dict(
+    "name" => "Bell State - Julia Quantum Foundations",
+    "shots" => 1024,    # Number of measurements
+    "target" => "simulator", # Ideal Simulator
+    "input" => Dict(
+        "qubits" => 2,  # We use 2 qubits
+        "circuit" => [
+            # Step 1: Hadamard on qubit 0 - creates superposition
+            Dict("gate" => "h", "target" => 0),
+
+            # Step 2: CNOT with qubit 0 as control, qubit 1 as target
+            # This creates entanglement
+            Dict("gate" => "cnot", "control" => 0, "target" => 1)
+        ]
+    )
+)
+
+println("Circuit to submit")
+println(JSON3.write(circuit_payload, allow_inf=true))
+println()
+
+# --- 2.3 Submit the job to IonQ ---
+#
+# We POST to the jobs endpoint with our API key in the Authorisation header
+
+ionq_url = "https://api.ionq.co/v0.3/jobs"
+
+headers = [
+    "Authorization" => "apiKey $(api_key)",
+    "Content-Type" => "application/json"
+]
+
+println("Sumbitting job to IonQ Ideal Simulator...")
+println()
+
+response = HTTP.post(ionq_url, headers, JSON3.write(circuit_payload))
+job_data = JSON3.read(String(response.body))
+
+job_id = job_data[:id]
+job_status = job_data[:status]
+
+println("Jub submitted!")
+println("   Job ID: ", job_id)
+println("   Status: ", job_status)
+println()
+
+# --- 2.4 Poll for results ---
+#
+# The simulator is fast, but we poll in a loop tobe safe.
+
+results_url = "https://api.ionq.co/v0.3/jobs/$(job_id)/results"
+status_url = "https://api.ionq.co/v0.3/jobs/$(job_id)"
+
+println("Waiting for job to complete...")
+
+max_attempts = 30
+attempt = 0
+
+while attempt < max_attempts
+    global attempt += 1
+
+    status_response = HTTP.get(status_url, headers)
+    status_data = JSON3.read(String(status_response.body))
+    current_status = String(status_data[:status])
+
+    if current_status == "completed"
+        println("Job completed!")
+        println()
+    elseif current_status == "failed"
+        println("Job failed!")
+        println(" Error: ", get(status_data, :error, "unknown"))
+        exit(1)
+    else
+        print(" ... status: $(current_status) (attempt $(attempt)/$(max_attempts))\\r")
+        sleep(2)
+    end
+end
+
+# --- 2.5 Retrieve and display results ---
+
+result_response = HTTP.get(results_url, headers)
+results = JSON3.read(String(result_response.body))
+
+println("="^70)
+println("RESULTS FORM IonQ IDEAL SIMULATOR")
+println("="^70)
+println()
+
+# IonQ returns results as a dictionary mapping state → probability
+#
+# The keys are BIG-ENDIAN integers:
+#   0 → "00" (both qubits measured 0)
+#   1 → "01"
+#   2 → "10"
+#   3 → "11" (both qubits measured 1)
+
+# Convert integer keys to binary strings for display
+for (state_int, probability) in pairs(results)
+    # IonQ returns key as strings of integers
+    state_num = parse(Int, String(state_int))
+    binary_str = string(state_num, base=2, pad=2) # "00", "01", "10", "11"
+    bar = "█"^round(Int, probability * 40)
+    println("   |$(binary_str)⟩ P = $(round(probability, digits=4)) $(bar)")
+end
+
+println()
+println("="^70)
+println("COMPARISON: LOCAL vs IonQ")
+println("="^70)
+println()
+println("   Local prediction: P(00) = 0.5, P(11) = 0.5")
+println()
+println("   The IonQ ideal simulator should match exactly.")
+println()
+println("   Later, with the Aria 1 or Harmony noisy simulators,")
+println("   you will see small deviations - that's quantum noise")
+println()
